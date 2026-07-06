@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BFMAT At Risk Score Simulator</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Arial, sans-serif; background: #f4f0f9; color: #222; font-size: 14px; }
+
+  header {
+    background: #6B3FA0; color: white; padding: 18px 28px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  header h1 { font-size: 20px; font-weight: 700; }
+  header span { font-size: 13px; opacity: 0.8; }
+
+  .layout { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding: 20px 24px; max-width: 1400px; margin: 0 auto; }
+
+  .panel { background: white; border-radius: 10px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+  .panel h2 { font-size: 15px; font-weight: 700; color: #6B3FA0; margin-bottom: 14px; padding-bottom: 8px; border-bottom: 2px solid #F3EEF9; }
+  .panel h3 { font-size: 13px; font-weight: 700; color: #444; margin: 14px 0 8px; }
+
+  .factor { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .factor label { font-size: 13px; color: #333; }
+  .factor input[type=number] {
+    width: 64px; padding: 5px 8px; border: 1px solid #ccc; border-radius: 5px;
+    font-size: 13px; text-align: center;
+  }
+  .factor .cap { font-size: 11px; color: #888; white-space: nowrap; }
+  .factor input:focus { outline: none; border-color: #6B3FA0; }
+
+  .toggle-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .toggle-row label { font-size: 13px; color: #333; flex: 1; }
+  .toggle { position: relative; width: 38px; height: 20px; }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background: #ccc; border-radius: 20px; transition: .3s; }
+  .slider:before { position: absolute; content: ""; height: 14px; width: 14px; left: 3px; bottom: 3px; background: white; border-radius: 50%; transition: .3s; }
+  input:checked + .slider { background: #6B3FA0; }
+  input:checked + .slider:before { transform: translateX(18px); }
+
+  .select-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .select-row label { font-size: 13px; color: #333; flex: 1; }
+  .select-row select { padding: 5px 8px; border: 1px solid #ccc; border-radius: 5px; font-size: 13px; }
+
+  /* Results */
+  .results { display: flex; flex-direction: column; gap: 16px; }
+
+  .score-card {
+    border-radius: 8px; padding: 16px 20px;
+    display: flex; align-items: center; gap: 16px;
+  }
+  .score-card .label { font-size: 13px; font-weight: 700; flex: 1; }
+  .score-card .bar-wrap { flex: 2; }
+  .bar-bg { background: #eee; border-radius: 20px; height: 14px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 20px; transition: width 0.4s ease; }
+  .score-card .number { font-size: 28px; font-weight: 700; min-width: 60px; text-align: right; }
+  .score-card .band { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 20px; white-space: nowrap; }
+
+  .dis-card { background: #faf4ff; }
+  .sup-card { background: #f0f8f0; }
+
+  .rag-card {
+    border-radius: 10px; padding: 20px 24px; text-align: center;
+    transition: background 0.4s;
+  }
+  .rag-card .rag-label { font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+  .rag-card .rag-status { font-size: 32px; font-weight: 700; margin: 4px 0; }
+  .rag-card .rag-action { font-size: 13px; margin-top: 6px; }
+
+  .matrix-grid {
+    display: grid; grid-template-columns: 80px 1fr 1fr 1fr;
+    gap: 4px; margin-top: 8px;
+  }
+  .matrix-grid .mh {
+    background: #6B3FA0; color: white; font-size: 11px; font-weight: 700;
+    padding: 8px 6px; border-radius: 5px; text-align: center;
+  }
+  .matrix-grid .ml {
+    background: #F3EEF9; color: #6B3FA0; font-size: 11px; font-weight: 700;
+    padding: 8px 6px; border-radius: 5px; text-align: center;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .matrix-grid .mc {
+    font-size: 11px; font-weight: 700; padding: 8px 6px; border-radius: 5px;
+    text-align: center; cursor: default; transition: transform 0.2s;
+  }
+  .mc.active { transform: scale(1.06); box-shadow: 0 0 0 3px #6B3FA0; z-index: 1; position: relative; }
+  .mc.red { background: #FCE4E4; color: #C00000; }
+  .mc.amber { background: #FEF3CD; color: #7A4F00; }
+  .mc.green { background: #E8F5E9; color: #2E7D32; }
+
+  .breakdown { font-size: 12px; color: #555; }
+  .breakdown table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+  .breakdown td { padding: 4px 6px; border-bottom: 1px solid #f0f0f0; }
+  .breakdown td:last-child { text-align: right; font-weight: 700; color: #6B3FA0; }
+  .breakdown tr:last-child td { border-bottom: none; font-weight: 700; color: #333; }
+
+  .note { font-size: 11px; color: #888; margin-top: 6px; font-style: italic; }
+  .flag { background: #FEF3CD; border-left: 3px solid #F5A623; padding: 8px 12px; border-radius: 0 6px 6px 0; font-size: 12px; color: #7A4F00; margin-top: 8px; }
+  .flag-red { background: #FCE4E4; border-left: 3px solid #C00000; color: #C00000; }
+
+  .reset-btn {
+    background: #eee; color: #555; border: none; border-radius: 6px;
+    padding: 7px 16px; font-size: 13px; cursor: pointer; margin-top: 12px;
+  }
+  .reset-btn:hover { background: #ddd; }
+
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>BFMAT At Risk Score Simulator</h1>
+  <span>V2 Model — July 2026 &nbsp;|&nbsp; For internal use only</span>
+</header>
+
+<div class="layout">
+
+  <!-- LEFT: INPUTS -->
+  <div>
+    <!-- DISENGAGEMENT -->
+    <div class="panel" style="margin-bottom:16px">
+      <h2>Disengagement Inputs</h2>
+      <p class="note" style="margin-bottom:12px">Enter quantities for each signal. Scores accumulate up to the cap per factor.</p>
+
+      <h3>Attendance</h3>
+      <div class="factor">
+        <label>% points below college average (per subject × subjects)</label>
+        <input type="number" id="att_pts" min="0" max="100" value="0" oninput="calc()">
+        <span class="cap">cap 17</span>
+      </div>
+      <div class="toggle-row">
+        <label>Overall attendance below 85% (+3 pts)</label>
+        <label class="toggle"><input type="checkbox" id="att_85" onchange="calc()"><span class="slider"></span></label>
+      </div>
+
+      <h3>Tutorial Attendance</h3>
+      <div class="factor">
+        <label>% points below college tutorial average</label>
+        <input type="number" id="tut_pts" min="0" max="30" value="0" oninput="calc()">
+        <span class="cap">cap 5</span>
+      </div>
+
+      <h3>Major Work Not Submitted</h3>
+      <div class="factor">
+        <label>Number of pieces (×3 pts each)</label>
+        <input type="number" id="major_work" min="0" max="10" value="0" oninput="calc()">
+        <span class="cap">cap 12</span>
+      </div>
+
+      <h3>Target Grades Below Minimum</h3>
+      <div class="factor">
+        <label>Total grades below target across all subjects (×2 pts)</label>
+        <input type="number" id="grades" min="0" max="20" value="0" oninput="calc()">
+        <span class="cap">cap 10</span>
+      </div>
+
+      <h3>Skipped Lessons</h3>
+      <div class="factor">
+        <label>Number of skipped lessons identified (×2 pts)</label>
+        <input type="number" id="skips" min="0" max="20" value="0" oninput="calc()">
+        <span class="cap">cap 8</span>
+      </div>
+
+      <h3>Minor Work Not Submitted</h3>
+      <div class="factor">
+        <label>Number of pieces (×1 pt each)</label>
+        <input type="number" id="minor_work" min="0" max="20" value="0" oninput="calc()">
+        <span class="cap">cap 5</span>
+      </div>
+
+      <h3>Ps — Left Lesson Early</h3>
+      <div class="factor">
+        <label>Number of occurrences (×1 pt each)</label>
+        <input type="number" id="ps" min="0" max="10" value="0" oninput="calc()">
+        <span class="cap">cap 3</span>
+      </div>
+
+      <h3>Punctuality</h3>
+      <div class="select-row">
+        <label>Accumulated lateness this term</label>
+        <select id="punct" onchange="calc()">
+          <option value="0">No lateness recorded</option>
+          <option value="1">0–60 mins late (1 pt)</option>
+          <option value="2">60–120 mins late (2 pts)</option>
+        </select>
+      </div>
+
+      <h3>Carry-Forward</h3>
+      <div class="toggle-row">
+        <label>Student above disengagement threshold in prior term (+5 pts)</label>
+        <label class="toggle"><input type="checkbox" id="carry" onchange="calc()"><span class="slider"></span></label>
+      </div>
+
+      <button class="reset-btn" onclick="resetAll()">Reset all inputs</button>
+    </div>
+
+    <!-- SUPPORT -->
+    <div class="panel">
+      <h2>Support Index Inputs</h2>
+      <p class="note" style="margin-bottom:12px">Toggle support types logged on Cedar. Intervention stages: only the highest active stage scores.</p>
+
+      <h3>Intervention Stage (highest active)</h3>
+      <div class="select-row">
+        <label>Active intervention stage</label>
+        <select id="interv" onchange="calc()">
+          <option value="0">None</option>
+          <option value="2">Stage 1 (2 pts)</option>
+          <option value="5">Stage 2 (5 pts)</option>
+          <option value="7">Stage 3 (7 pts)</option>
+          <option value="10">Stage 4 (10 pts)</option>
+        </select>
+      </div>
+
+      <h3>Safeguarding &amp; Sensitivity</h3>
+      <div class="toggle-row">
+        <label>Safeguarding Level 2 (5 pts)</label>
+        <label class="toggle"><input type="checkbox" id="safeg" onchange="calc()"><span class="slider"></span></label>
+      </div>
+      <div class="toggle-row">
+        <label>Sensitivity Level 1 (2 pts)</label>
+        <label class="toggle"><input type="checkbox" id="sens" onchange="calc()"><span class="slider"></span></label>
+      </div>
+
+      <h3>1:1 Meetings — This Term</h3>
+      <div class="toggle-row">
+        <label>1:1 Teacher completed this term (3 pts)</label>
+        <label class="toggle"><input type="checkbox" id="one2one_t" onchange="calc()"><span class="slider"></span></label>
+      </div>
+      <div class="toggle-row">
+        <label>1:1 Pastoral completed this term (3 pts)</label>
+        <label class="toggle"><input type="checkbox" id="one2one_p" onchange="calc()"><span class="slider"></span></label>
+      </div>
+      <div class="select-row" style="margin-top:6px">
+        <label>Current term week (for overdue 1:1 penalty)</label>
+        <select id="term_week" onchange="calc()">
+          <option value="early">Weeks 1–4 (not yet due)</option>
+          <option value="mid">Weeks 5–10 (amber prompt)</option>
+          <option value="late">Week 11+ (penalty applies)</option>
+        </select>
+      </div>
+
+      <h3>1:1 — Lifetime Events</h3>
+      <div class="toggle-row">
+        <label>1:1 Careers (2 pts)</label>
+        <label class="toggle"><input type="checkbox" id="careers" onchange="calc()"><span class="slider"></span></label>
+      </div>
+      <div class="toggle-row">
+        <label>1:1 Apprenticeship (2 pts)</label>
+        <label class="toggle"><input type="checkbox" id="apprent" onchange="calc()"><span class="slider"></span></label>
+      </div>
+      <div class="toggle-row">
+        <label>1:1 Work Experience (2 pts)</label>
+        <label class="toggle"><input type="checkbox" id="workexp" onchange="calc()"><span class="slider"></span></label>
+      </div>
+
+      <h3>Other Support Logs</h3>
+      <div class="factor">
+        <label>Cause for Concern logs (×2 pts, cap 4)</label>
+        <input type="number" id="cfc" min="0" max="5" value="0" oninput="calc()">
+        <span class="cap">cap 4</span>
+      </div>
+      <div class="factor">
+        <label>Supervised Study logs (×1 pt, cap 3)</label>
+        <input type="number" id="sup_study" min="0" max="5" value="0" oninput="calc()">
+        <span class="cap">cap 3</span>
+      </div>
+      <div class="factor">
+        <label>Course Changes (×2 pts, cap 4)</label>
+        <input type="number" id="course_chg" min="0" max="3" value="0" oninput="calc()">
+        <span class="cap">cap 4</span>
+      </div>
+      <div class="toggle-row">
+        <label>F&amp;M Level 1 or Level 2 logged (1 pt each, max 2)</label>
+        <label class="toggle"><input type="checkbox" id="fm1" onchange="calc()"><span class="slider"></span></label>
+      </div>
+      <div class="toggle-row" style="margin-top:4px">
+        <label>F&amp;M Level 2 also logged (+1 pt)</label>
+        <label class="toggle"><input type="checkbox" id="fm2" onchange="calc()"><span class="slider"></span></label>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT: RESULTS -->
+  <div class="results">
+
+    <!-- Disengagement Score -->
+    <div class="panel">
+      <h2>Disengagement Score</h2>
+      <div class="score-card dis-card">
+        <div class="label">Disengagement</div>
+        <div class="bar-wrap">
+          <div class="bar-bg"><div class="bar-fill" id="dis_bar" style="width:0%;background:#6B3FA0"></div></div>
+        </div>
+        <div class="number" id="dis_num" style="color:#6B3FA0">0</div>
+        <div class="band" id="dis_band" style="background:#F3EEF9;color:#6B3FA0">Low</div>
+      </div>
+      <div class="breakdown" style="margin-top:12px">
+        <table>
+          <tr><td>Attendance (subj)</td><td id="b_att">0</td></tr>
+          <tr><td>Tutorial Attendance</td><td id="b_tut">0</td></tr>
+          <tr><td>Major Work</td><td id="b_mw">0</td></tr>
+          <tr><td>Target Grades</td><td id="b_gr">0</td></tr>
+          <tr><td>Skipped Lessons</td><td id="b_sk">0</td></tr>
+          <tr><td>Minor Work</td><td id="b_minw">0</td></tr>
+          <tr><td>Ps (left early)</td><td id="b_ps">0</td></tr>
+          <tr><td>Punctuality</td><td id="b_punct">0</td></tr>
+          <tr><td>Carry-forward</td><td id="b_carry">0</td></tr>
+          <tr><td><strong>Raw total / 65</strong></td><td id="b_raw">0 / 65</td></tr>
+        </table>
+      </div>
+    </div>
+
+    <!-- Support Index -->
+    <div class="panel">
+      <h2>Support Index</h2>
+      <div class="score-card sup-card">
+        <div class="label">Support</div>
+        <div class="bar-wrap">
+          <div class="bar-bg"><div class="bar-fill" id="sup_bar" style="width:0%;background:#2E7D32"></div></div>
+        </div>
+        <div class="number" id="sup_num" style="color:#2E7D32">0</div>
+        <div class="band" id="sup_band" style="background:#E8F5E9;color:#2E7D32">Low</div>
+      </div>
+      <div class="breakdown" style="margin-top:12px">
+        <table>
+          <tr><td>Intervention Stage</td><td id="s_interv">0</td></tr>
+          <tr><td>Safeguarding L2</td><td id="s_safeg">0</td></tr>
+          <tr><td>Sensitivity L1</td><td id="s_sens">0</td></tr>
+          <tr><td>1:1 Teacher</td><td id="s_t11">0</td></tr>
+          <tr><td>1:1 Pastoral</td><td id="s_p11">0</td></tr>
+          <tr><td>Careers / App / WEx</td><td id="s_life">0</td></tr>
+          <tr><td>Cause for Concern</td><td id="s_cfc">0</td></tr>
+          <tr><td>Supervised Study</td><td id="s_ss">0</td></tr>
+          <tr><td>Course Change</td><td id="s_cc">0</td></tr>
+          <tr><td>F&amp;M</td><td id="s_fm">0</td></tr>
+          <tr><td><strong>Raw total / 35</strong></td><td id="s_raw">0 / 35</td></tr>
+        </table>
+      </div>
+      <div id="flag_overdue" class="flag" style="display:none">⚠️ One or more 1:1 meetings are overdue (week 11+). Penalty of –2 per overdue 1:1 applied to At Risk output.</div>
+      <div id="flag_prompt" class="flag" style="display:none">📋 One or more 1:1 meetings not yet held — pastoral prompt (weeks 5–10). No score penalty yet.</div>
+    </div>
+
+    <!-- RAG -->
+    <div class="panel">
+      <h2>At Risk Status</h2>
+      <div class="rag-card" id="rag_card" style="background:#E8F5E9">
+        <div class="rag-label" id="rag_dim"></div>
+        <div class="rag-status" id="rag_status">🟢 Green</div>
+        <div class="rag-action" id="rag_action">Automatic tracking of changes</div>
+      </div>
+      <div id="flag_safeg" class="flag flag-red" style="display:none;margin-top:10px">🚨 Safeguarding Level 2 logged — mandatory flag applies regardless of RAG status. Ensure relevant staff are aware.</div>
+      <div id="flag_carry_show" class="flag" style="display:none;margin-top:10px">🔁 Carry-forward modifier active — student was above disengagement threshold last term.</div>
+    </div>
+
+    <!-- Matrix -->
+    <div class="panel">
+      <h2>At Risk Matrix</h2>
+      <div class="matrix-grid">
+        <div class="mh"></div>
+        <div class="mh">High Support<br><span style="font-weight:400;font-size:10px">67–100</span></div>
+        <div class="mh">Medium Support<br><span style="font-weight:400;font-size:10px">30–66</span></div>
+        <div class="mh">Low Support<br><span style="font-weight:400;font-size:10px">0–29</span></div>
+
+        <div class="ml">High Dis.<br><span style="font-size:10px">66–100</span></div>
+        <div class="mc amber" id="m_hh">🟡 Amber</div>
+        <div class="mc red"   id="m_hm">🔴 Red</div>
+        <div class="mc red"   id="m_hl">🔴 Red</div>
+
+        <div class="ml">Medium Dis.<br><span style="font-size:10px">32–65</span></div>
+        <div class="mc green" id="m_mh">🟢 Green</div>
+        <div class="mc amber" id="m_mm">🟡 Amber</div>
+        <div class="mc red"   id="m_ml">🔴 Red</div>
+
+        <div class="ml">Low Dis.<br><span style="font-size:10px">0–31</span></div>
+        <div class="mc green" id="m_lh">🟢 Green</div>
+        <div class="mc green" id="m_lm">🟢 Green</div>
+        <div class="mc amber" id="m_ll">🟡 Amber</div>
+      </div>
+      <p class="note" style="margin-top:10px">Highlighted cell shows current student position.</p>
+    </div>
+
+  </div>
+</div>
+
+<script>
+function cap(val, max) { return Math.min(val, max); }
+function norm(raw, maxRaw) { return Math.round((raw / maxRaw) * 100); }
+
+function calc() {
+  // ── DISENGAGEMENT ──────────────────────────────────────────────────────────
+  const att     = cap(parseInt(document.getElementById('att_pts').value)||0, 17) + (document.getElementById('att_85').checked ? 3 : 0);
+  const attFinal = cap(att, 20);
+  const tut     = cap(parseInt(document.getElementById('tut_pts').value)||0, 5);
+  const mw      = cap((parseInt(document.getElementById('major_work').value)||0) * 3, 12);
+  const gr      = cap((parseInt(document.getElementById('grades').value)||0) * 2, 10);
+  const sk      = cap((parseInt(document.getElementById('skips').value)||0) * 2, 8);
+  const minw    = cap(parseInt(document.getElementById('minor_work').value)||0, 5);
+  const ps      = cap(parseInt(document.getElementById('ps').value)||0, 3);
+  const punct   = parseInt(document.getElementById('punct').value)||0;
+  const carry   = document.getElementById('carry').checked ? 5 : 0;
+
+  const disRaw  = cap(attFinal + tut + mw + gr + sk + minw + ps + punct + carry, 65);
+  const disNorm = norm(disRaw, 65);
+
+  document.getElementById('b_att').textContent   = attFinal;
+  document.getElementById('b_tut').textContent   = tut;
+  document.getElementById('b_mw').textContent    = mw;
+  document.getElementById('b_gr').textContent    = gr;
+  document.getElementById('b_sk').textContent    = sk;
+  document.getElementById('b_minw').textContent  = minw;
+  document.getElementById('b_ps').textContent    = ps;
+  document.getElementById('b_punct').textContent = punct;
+  document.getElementById('b_carry').textContent = carry;
+  document.getElementById('b_raw').textContent   = disRaw + ' / 65';
+
+  document.getElementById('dis_num').textContent = disNorm + '/100';
+  document.getElementById('dis_bar').style.width = disNorm + '%';
+
+  const disBand = disNorm <= 31 ? 'Low' : disNorm <= 65 ? 'Medium' : 'High';
+  const disBandEl = document.getElementById('dis_band');
+  disBandEl.textContent = disBand;
+  disBandEl.style.background = disBand === 'Low' ? '#E8F5E9' : disBand === 'Medium' ? '#FEF3CD' : '#FCE4E4';
+  disBandEl.style.color = disBand === 'Low' ? '#2E7D32' : disBand === 'Medium' ? '#7A4F00' : '#C00000';
+
+  // ── SUPPORT INDEX ──────────────────────────────────────────────────────────
+  const interv   = parseInt(document.getElementById('interv').value)||0;
+  const safeg    = document.getElementById('safeg').checked ? 5 : 0;
+  const sens     = document.getElementById('sens').checked ? 2 : 0;
+  const t11done  = document.getElementById('one2one_t').checked;
+  const p11done  = document.getElementById('one2one_p').checked;
+  const week     = document.getElementById('term_week').value;
+  const t11pts   = t11done ? 3 : 0;
+  const p11pts   = p11done ? 3 : 0;
+  const careers  = document.getElementById('careers').checked ? 2 : 0;
+  const apprent  = document.getElementById('apprent').checked ? 2 : 0;
+  const workexp  = document.getElementById('workexp').checked ? 2 : 0;
+  const cfc      = cap((parseInt(document.getElementById('cfc').value)||0) * 2, 4);
+  const ss       = cap(parseInt(document.getElementById('sup_study').value)||0, 3);
+  const cc       = cap((parseInt(document.getElementById('course_chg').value)||0) * 2, 4);
+  const fm       = (document.getElementById('fm1').checked ? 1 : 0) + (document.getElementById('fm2').checked ? 1 : 0);
+  const lifeTotal = careers + apprent + workexp;
+
+  const supRaw   = cap(interv + safeg + sens + t11pts + p11pts + lifeTotal + cfc + ss + cc + fm, 35);
+  const supNorm  = norm(supRaw, 35);
+
+  document.getElementById('s_interv').textContent = interv;
+  document.getElementById('s_safeg').textContent  = safeg;
+  document.getElementById('s_sens').textContent   = sens;
+  document.getElementById('s_t11').textContent    = t11pts;
+  document.getElementById('s_p11').textContent    = p11pts;
+  document.getElementById('s_life').textContent   = lifeTotal;
+  document.getElementById('s_cfc').textContent    = cfc;
+  document.getElementById('s_ss').textContent     = ss;
+  document.getElementById('s_cc').textContent     = cc;
+  document.getElementById('s_fm').textContent     = fm;
+  document.getElementById('s_raw').textContent    = supRaw + ' / 35';
+
+  document.getElementById('sup_num').textContent = supNorm + '/100';
+  document.getElementById('sup_bar').style.width = supNorm + '%';
+
+  const supBand = supNorm >= 67 ? 'High' : supNorm >= 30 ? 'Medium' : 'Low';
+  const supBandEl = document.getElementById('sup_band');
+  supBandEl.textContent = supBand;
+  supBandEl.style.background = supBand === 'High' ? '#E8F5E9' : supBand === 'Medium' ? '#FEF3CD' : '#FCE4E4';
+  supBandEl.style.color = supBand === 'High' ? '#2E7D32' : supBand === 'Medium' ? '#7A4F00' : '#C00000';
+
+  // ── 1:1 PENALTIES & FLAGS ─────────────────────────────────────────────────
+  let overdueCount = 0;
+  let promptCount = 0;
+  if (!t11done) { if (week === 'late') overdueCount++; else if (week === 'mid') promptCount++; }
+  if (!p11done) { if (week === 'late') overdueCount++; else if (week === 'mid') promptCount++; }
+  const overduePenalty = cap(overdueCount * 2, 5);
+
+  document.getElementById('flag_overdue').style.display = overdueCount > 0 ? 'block' : 'none';
+  document.getElementById('flag_prompt').style.display  = promptCount > 0 && overdueCount === 0 ? 'block' : 'none';
+
+  // ── RAG ───────────────────────────────────────────────────────────────────
+  // Matrix: rows = dis band (high/med/low), cols = sup band (high/med/low)
+  const matrixRAG = {
+    High:   { High: 'amber', Medium: 'red',   Low: 'red'   },
+    Medium: { High: 'green', Medium: 'amber', Low: 'red'   },
+    Low:    { High: 'green', Medium: 'green', Low: 'amber' },
+  };
+  const rag = matrixRAG[disBand][supBand];
+
+  const ragCard   = document.getElementById('rag_card');
+  const ragStatus = document.getElementById('rag_status');
+  const ragAction = document.getElementById('rag_action');
+  const ragDim    = document.getElementById('rag_dim');
+
+  ragDim.textContent = `Disengagement: ${disBand} (${disNorm}/100)  |  Support: ${supBand} (${supNorm}/100)`;
+
+  if (rag === 'red') {
+    ragCard.style.background = '#FCE4E4';
+    ragStatus.textContent = '🔴 Red';
+    ragStatus.style.color = '#C00000';
+    ragAction.textContent = 'Immediate review of whole-college support provision';
+    ragAction.style.color = '#C00000';
+  } else if (rag === 'amber') {
+    ragCard.style.background = '#FEF3CD';
+    ragStatus.textContent = '🟡 Amber';
+    ragStatus.style.color = '#7A4F00';
+    ragAction.textContent = 'Review & monitoring of whole-college support provision';
+    ragAction.style.color = '#7A4F00';
+  } else {
+    ragCard.style.background = '#E8F5E9';
+    ragStatus.textContent = '🟢 Green';
+    ragStatus.style.color = '#2E7D32';
+    ragAction.textContent = 'Automatic tracking of changes';
+    ragAction.style.color = '#2E7D32';
+  }
+
+  // Safeguarding flag
+  document.getElementById('flag_safeg').style.display = document.getElementById('safeg').checked ? 'block' : 'none';
+  document.getElementById('flag_carry_show').style.display = document.getElementById('carry').checked ? 'block' : 'none';
+
+  // ── MATRIX HIGHLIGHT ──────────────────────────────────────────────────────
+  const cells = ['m_hh','m_hm','m_hl','m_mh','m_mm','m_ml','m_lh','m_lm','m_ll'];
+  cells.forEach(id => document.getElementById(id).classList.remove('active'));
+  const cellMap = {
+    High:   { High: 'm_hh', Medium: 'm_hm', Low: 'm_hl' },
+    Medium: { High: 'm_mh', Medium: 'm_mm', Low: 'm_ml' },
+    Low:    { High: 'm_lh', Medium: 'm_lm', Low: 'm_ll' },
+  };
+  document.getElementById(cellMap[disBand][supBand]).classList.add('active');
+}
+
+function resetAll() {
+  document.querySelectorAll('input[type=number]').forEach(el => el.value = 0);
+  document.querySelectorAll('input[type=checkbox]').forEach(el => el.checked = false);
+  document.querySelectorAll('select').forEach(el => el.selectedIndex = 0);
+  calc();
+}
+
+calc();
+</script>
+</body>
+</html>
